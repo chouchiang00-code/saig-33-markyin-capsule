@@ -1,0 +1,16 @@
+{
+  "name": "mark-time-letter",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mark印 · 楚韵时间胶囊，Windows 启动修复版",
+  "engines": {
+    "node": ">=20.10.0"
+  },
+  "scripts": {
+    "start": "node open.mjs --no-open",
+    "test": "node --test tests/core.test.mjs",
+    "test:browser": "node tests/walkthrough.mjs && node tests/audit.mjs",
+    "test:accessibility": "node tests/accessibility.mjs"
+  }
+}
