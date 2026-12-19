@@ -5,11 +5,11 @@
   "type": "module",
   "description": "Mark印 · 楚韵时间胶囊，Windows 启动修复版",
   "engines": {
-    "node": ">=20.10.0"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "start": "node open.mjs --no-open",
-    "test": "node --test tests/core.test.mjs",
+    "test": "node --test tests/core.test.mjs tests/sqlite.test.mjs",
     "test:browser": "node tests/walkthrough.mjs && node tests/audit.mjs",
     "test:accessibility": "node tests/accessibility.mjs"
   }

@@ -3,6 +3,7 @@
  * No letter keys, URLs, passwords or network bodies are written into the report.
  */
 import fs from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import os from 'node:os';
 import assert from 'node:assert/strict';
@@ -19,10 +20,10 @@ const metric = (test, observed) => {
 };
 const site = await startServer(base, 8133);
 const origin = site.origin;
-const dataFiles = (section='private') => {
-  const folder=path.join(site.data,section);
-  if(!fs.existsSync(folder)) return [];
-  return fs.readdirSync(folder).map(name=>path.join(folder,name));
+const envelopes = (section='private') => {
+  const db = new DatabaseSync(path.join(site.data,'capsules.sqlite'), {readOnly:true});
+  try { return db.prepare('SELECT envelope FROM capsules WHERE demo=?').all(section==='demo'?1:0).map(row=>row.envelope); }
+  finally { db.close(); }
 };
 let chrome, edge;
 const makePage = async (browser, opts={}) => {
@@ -101,7 +102,7 @@ try {
   await owner.press('#again','Enter');
   assert.equal(await owner.locator('#save').count(),1);
   assert.deepEqual(await stored(owner),empty);
-  assert.equal(dataFiles().length,0);
+  assert.equal(envelopes().length,0);
   await owner.click('#cancel');
   await owner.click('#discard');
   assert.equal(await owner.locator('#answer').inputValue(),'');
@@ -112,7 +113,7 @@ try {
   assert.ok(![...consoleEvents,...site.logs,JSON.stringify(requests)].join('\n').includes(marker));
   assert.ok(![...consoleEvents,...site.logs,JSON.stringify(requests)].join('\n').includes(pass));
   assert.ok(requests.every(r=>r.method==='GET' && r.url.startsWith(origin) && !r.url.includes('/api/')));
-  assert.equal(dataFiles().length,0);
+  assert.equal(envelopes().length,0);
   metric('cancel-before-confirmation',{marker,afterCancel:mem,rawContentInLogs:false,apiCalls:0,savedFiles:0});
   await owner.setViewportSize({width:390,height:844});
   await speak(owner,'上周，我陪舅舅跑了11公里。');
@@ -141,7 +142,7 @@ try {
   await owner.fill('#again',crypto.randomUUID());
   await owner.click('#save');
   assert.match(await owner.locator('#error').textContent(),/不一致/);
-  assert.equal(dataFiles().length,0);
+  assert.equal(envelopes().length,0);
   metric('edit-revert-correction-and-confirmation-guards',{final:content,weakRejected:true,mismatchRejected:true,enterDidNotCommit:true});
   // A real server write followed by an intentionally interrupted acknowledgement.
   // A genuine second request is checked for byte-for-byte identity and single storage.
@@ -157,19 +158,19 @@ try {
   });
   await owner.click('#save');
   await owner.waitForSelector('#retry-save');
-  assert.equal(realResponse,201);assert.equal(dataFiles().length,1);
+  assert.equal(realResponse,201);assert.equal(envelopes().length,1);
   await owner.click('#retry-save');
   const card=await owner.locator('#card-url').inputValue();
   const posts=requests.filter(x=>x.method==='POST');
   assert.equal(posts.length,2);assert.equal(posts[0].body,posts[1].body);
-  assert.equal(dataFiles().length,1);
-  metric('injected-acknowledgement-loss',{firstStatus:realResponse,posts:posts.length,identicalBody:true,filesAfterRetry:dataFiles().length});
+  assert.equal(envelopes().length,1);
+  metric('injected-acknowledgement-loss',{firstStatus:realResponse,posts:posts.length,identicalBody:true,envelopesAfterRetry:envelopes().length});
   await inspectWidth(owner,'entry');
   const api=origin+'/api'+new URL(card).pathname;
   const res=await requireCode(api,200);
   const received=await res.json();
   assert.deepEqual(Object.keys(received).sort(),['box','iv','salt','v']);
-  const disk=fs.readFileSync(dataFiles()[0],'utf8');
+  const disk=envelopes()[0];
   assert.deepEqual(Object.keys(JSON.parse(disk)).sort(),['box','iv','revoke','salt','v']);
   assert.equal(Buffer.from(received.box,'base64url').length,24592);
   const wire=JSON.stringify(requests);
@@ -185,7 +186,7 @@ try {
   await requireCode(api,403,{ method:'DELETE', headers:{'Content-Type':'application/json'}, body:'{}' });
   await requireCode(api,400,{ method:'POST', headers:h, body:JSON.stringify({content:'虚构输入'}) });
   await requireCode(api,409,{ method:'POST', headers:h, body:JSON.stringify({...JSON.parse(disk),salt:Buffer.alloc(16).toString('base64url')}) });
-  assert.equal(fs.readFileSync(dataFiles()[0],'utf8'),disk);
+  assert.equal(envelopes()[0],disk);
   for(const endpoint of ['/api/c','/api/list','/preview','/vault/','/tests/fixtures.mjs','/server.mjs','/web/app.mjs','/api'+new URL(card).pathname+'/art',new URL(card).pathname+'/preview']) await requireCode(origin+endpoint,404);
   assert.deepEqual(await stored(owner),empty);
   metric('sealed-envelope-and-access-controls',{ciphertextBytes:24592,returned:['v','salt','iv','box'],plaintextInRequests:false,plaintextInLogs:false,plaintextOnDisk:false,missingAndInvalidDeleteCredentials:403,foreignOrigin:403,rawDataPost:400,replacement:409,staticAndListingRoutes404:9});
@@ -225,13 +226,13 @@ try {
   await credentials(demo,crypto.randomUUID());await demo.click('#save');
   const demoUrl=await demo.locator('#card-url').inputValue();
   const demoApi=origin+'/api'+new URL(demoUrl).pathname;
-  assert.equal(dataFiles('demo').length,1);
+  assert.equal(envelopes('demo').length,1);
   await requireCode(demoApi,200);
   execFileSync(process.execPath,['server.mjs','--data',path.relative(base,site.data),'--reset-demo'],{windowsHide:true});
-  assert.equal(dataFiles('demo').length,0);
-  assert.equal(dataFiles().length,1);
+  assert.equal(envelopes('demo').length,0);
+  assert.equal(envelopes().length,1);
   await requireCode(demoApi,404);await requireCode(api,200);
-  metric('demo-only-reset',{demoFilesAfterReset:0,privateFilesAfterReset:1,privateStatus:200,demoStatus:404});
+  metric('demo-only-reset',{demoEnvelopesAfterReset:0,privateEnvelopesAfterReset:1,privateStatus:200,demoStatus:404});
   await verifyUnlock(guest,pass);
   await guest.click('#remove');await guest.click('#dialog-ok');
   await requireCode(api,200);
@@ -285,8 +286,8 @@ try {
   await speak(clean,escaped,'#early');
   assert.equal(await clean.locator('#letter-body').textContent(),escaped);
   assert.equal(await clean.locator('#letter-body b').count(),0);
-  assert.equal(dataFiles().length,0);
-  assert.equal(dataFiles('demo').length,0);
+  assert.equal(envelopes().length,0);
+  assert.equal(envelopes('demo').length,0);
   metric('skip-ambiguous-intent-and-plain-text',{skipAsExpected:true,ambiguousChangeRequiresExplicitReview:true,markupRenderedAsText:true});
   assert.equal(report.scriptErrors.length,0);
   report.finishedAt=new Date().toISOString();

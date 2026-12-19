@@ -24,3 +24,18 @@ playwright-report/
 *.db
 .DS_Store
 Thumbs.db
+
+# SQLite state, private inputs and local configuration
+*.db-*
+*.db3
+*.wal
+*.journal
+*.jsonl
+*.p12
+*.dpapi
+!.env.example
+.local/
+.runtime/
+.venv/
+__pycache__/
+*.pyc

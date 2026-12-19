@@ -43,12 +43,12 @@ async function matches(port){
       if(!r.ok||Number(r.headers.get('content-length'))!==buf.length||!buf.equals(Buffer.from(await r.arrayBuffer())))return false;
     }
     const r=await fetch(site+'/',{redirect:'error',signal:AbortSignal.timeout(1600)});
-    return r.ok&&Number(r.headers.get('content-length'))<16000&&(await r.text()).includes('楚韵时间胶囊');
+    return r.ok&&r.headers.get('x-mark-store')==='sqlite-v1'&&Number(r.headers.get('content-length'))<16000&&(await r.text()).includes('楚韵时间胶囊');
   }catch{return false}
 }
 async function boot(){
   const [major,minor]=process.versions.node.split('.').map(Number);
-  if(major<20||(major===20&&minor<10))throw Error('需要 Node.js 20.10 或以上版本。检测到 '+process.version);
+  if(major<22||(major===22&&minor<13))throw Error('需要 Node.js 22.13 或以上版本。检测到 '+process.version);
   if(!Number.isInteger(requested)||requested<1024||requested>65535)throw Error('端口不正确。');
   for(const rel of ['server.mjs','web/index.html','web/app.mjs','web/collections.mjs','web/box.mjs','web/qr.mjs','web/sleeve.mjs']){
     if(!fs.existsSync(path.join(root,rel)))throw Error('缺少 '+rel+'。请先把整个 ZIP 解压到新文件夹。');
@@ -68,7 +68,7 @@ async function boot(){
   if(!candidate)throw Error('可用端口已被占用。可在此目录运行 node open.mjs --port 18083。');
   base='http://'+host+':'+candidate+'/';
   process.stdout.write('正在启动本机服务…\n');
-  const srv=[path.join(at,'server.mjs'),'--port',String(candidate),'--no-open'];
+  const srv=['--disable-warning=ExperimentalWarning',path.join(at,'server.mjs'),'--port',String(candidate),'--no-open'];
   if(has('--data'))srv.push('--data',value('--data','vault'));
   const env={...process.env,MARK_NO_OPEN:'1'};
   child=spawn(process.execPath,srv,{cwd:at,windowsHide:true,stdio:['ignore','pipe','pipe'],env});

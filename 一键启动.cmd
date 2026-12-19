@@ -34,8 +34,8 @@ echo 请先完整解压 ZIP，再从解压后的文件夹双击启动程序。
 echo Please extract all files from the ZIP before starting.
 goto failed
 :missing
-echo 需要 Node.js 20.10 或更高版本。请确认 Node.js 已安装。
-echo Node.js 20.10 or later is required.
+echo 需要 Node.js 22.13 或更高版本。请确认 Node.js 已安装。
+echo Node.js 22.13 or later is required.
 :failed
 echo.
 echo 启动遇到问题，请保留上方信息。
